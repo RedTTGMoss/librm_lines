@@ -8,6 +8,8 @@
 #include "advanced/math.h"
 #include "renderer/image_ref.h"
 #include "renderer/rm_lines_stroker/imagebuffer.h"
+#include "simdutf/implementation.h"
+#include "stb/stb_image_write.h"
 
 struct ImageVertex {
     float x;
@@ -259,5 +261,54 @@ namespace RendererImage {
             }
         }
     }
-}
 
+    void renderBackdropToSvg(
+        std::ostream &stream,
+        const Backdrop &backdrop,
+        const AdvancedMath::Vector &backdropOffset
+    ) {
+        if (!backdrop.data || !backdrop.width || !backdrop.height)
+            return;
+
+        std::vector<uint8_t> png;
+
+        const auto writePng = [](void *context, void *data, int size) {
+            auto &output = *static_cast<std::vector<uint8_t> *>(context);
+            const auto *bytes = static_cast<uint8_t *>(data);
+
+            output.insert(output.end(), bytes, bytes + size);
+        };
+
+        stbi_write_png_to_func(
+            writePng,
+            &png,
+            static_cast<int>(backdrop.width),
+            static_cast<int>(backdrop.height),
+            4,
+            backdrop.data,
+            static_cast<int>(backdrop.stride)
+        );
+
+        if (png.empty())
+            return;
+
+        std::string base64;
+        base64.resize(simdutf::base64_length_from_binary(png.size()));
+
+        const size_t written = simdutf::binary_to_base64(
+            reinterpret_cast<const char *>(png.data()),
+            png.size(),
+            base64.data()
+        );
+
+        base64.resize(written);
+
+        stream << "<image"
+                << " x=\"" << backdropOffset.x << "\""
+                << " y=\"" << backdropOffset.y << "\""
+                << " width=\"" << backdrop.width << "\""
+                << " height=\"" << backdrop.height << "\""
+                << " href=\"data:image/png;base64," << base64 << "\""
+                << " />\n";
+    }
+}

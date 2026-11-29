@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
+#include <iosfwd>
 
 namespace RMLinesRenderer {
     class ImageBuffer;
@@ -42,5 +43,10 @@ namespace RendererImage {
                         const AdvancedMath::Vector &backdropOffset,
                         const AdvancedMath::Vector &frameSize,
                         const AdvancedMath::Vector &scale);
-}
 
+    void renderBackdropToSvg(
+        std::ostream &stream,
+        const Backdrop &backdrop,
+        const AdvancedMath::Vector &backdropOffset
+    );
+}

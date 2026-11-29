@@ -373,6 +373,34 @@ void Renderer::toHtml(std::ostream &stream) {
     stream << HTML_FOOTER;
 }
 
+void Renderer::toSvg(std::ostream &stream) {
+    Rect sizeT;
+    sizeT.w = frameSize.x;
+    sizeT.h = frameSize.y;
+    for (const auto &layer: filtered_layers()) {
+        const auto layerSizeTracker = getSizeTracker(layer.groupId);
+        sizeT.x = std::min(sizeT.x, layerSizeTracker->getLeft());
+        sizeT.y = std::min(sizeT.y, layerSizeTracker->getTop());
+        sizeT.w = std::max(sizeT.w, layerSizeTracker->getRight() - sizeT.x);
+        sizeT.h = std::max(sizeT.h, layerSizeTracker->getBottom() - sizeT.y);
+    }
+
+    logDebug(std::format("SVG size tracker: {}x{} at ({}, {})", sizeT.w, sizeT.h, sizeT.x, sizeT.y));
+
+    stream << std::format(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"{} {} {} {}\">\n",
+        sizeT.w, sizeT.h, sizeT.x, sizeT.y, sizeT.w, sizeT.h);
+
+    if (config.enableBackdrop && backdrop.data) {
+        if (!config.useBackdropForSamplingOnly) {
+            RendererImage::renderBackdropToSvg(stream, backdrop, getBackdropOffset());
+        }
+    }
+
+    // End the svg
+    stream << "</svg>";
+}
+
 void Renderer::getFrame(uint32_t *data, const size_t dataSize, Vector position, Vector renderSize,
                         const Vector bufferSize, const bool antialias) {
     const auto buf = &stroker.raster.raster.fill.buffer;

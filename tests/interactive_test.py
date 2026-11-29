@@ -415,6 +415,12 @@ class GC(pe.GameContext):
         self.paragraphs = json.loads(lib.getParagraphs(renderer[1]))
         return frame
 
+    def export_svg(self):
+        renderer = self.get_renderer()
+        if renderer[0] is None:
+            return None
+        lib.toSvgFile(renderer[1], f"output/svg/{self.original_filenames[self.index]}.svg".encode())
+
     def resize(self, new_size):
         self.frame = None
 
@@ -439,6 +445,7 @@ class GC(pe.GameContext):
             self.frame = self.get_frame(
                 x, y,
                 *self.size, self.scale)
+            self.export_svg()
         if self.frame:
             pe.display.blit(self.frame)
             self.sprite.alpha = 100

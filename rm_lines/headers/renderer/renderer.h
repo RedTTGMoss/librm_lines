@@ -79,6 +79,8 @@ public:
 
     void toHtml(std::ostream &stream);
 
+    void toSvg(std::ostream &stream);
+
     void getFrame(uint32_t *data, size_t dataSize, Vector position, Vector renderSize, Vector bufferSize,
                   bool antialias);
 
@@ -102,6 +104,8 @@ public:
 
     const unsigned int *sampleBackdrop(int x, int y, const AdvancedMath::Vector &position,
                                        const AdvancedMath::Vector &scale);
+
+    ;
 
     friend class TaggedBlockWriter;
     friend class TextRenderer;

@@ -81,6 +81,10 @@ class LibAnnotations(ctypes.Structure):
         """Export the text content of the document as HTML bytes to a file."""
         pass
 
+    def toSvgFile(self, renderer_id: bytes, svg_file: bytes) -> bool:
+        """Export the content of the document as a svg file."""
+        pass
+
     def textToHtml(self, renderer_id: bytes) -> bytes:
         """Export the text content of the document as HTML bytes."""
         pass
@@ -216,6 +220,10 @@ def load_lib() -> Optional[ctypes.CDLL]:
     # Function textToTxtFile(str, str) -> bool
     _lib.textToTxtFile.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
     _lib.textToTxtFile.restype = ctypes.c_bool
+
+    # Function toSvgFile(str, str) -> bool
+    _lib.toSvgFile.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    _lib.toSvgFile.restype = ctypes.c_bool
 
     # Function textToTxt(str) -> str
     _lib.textToTxt.argtypes = [ctypes.c_char_p]

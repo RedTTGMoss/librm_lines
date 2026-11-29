@@ -265,6 +265,22 @@ void getFrame(
     );
 }
 
+bool toSvgFile(const char *rendererId, const char *outputFile) {
+    const auto renderer = getRenderer(rendererId);
+    if (!renderer) {
+        logError("Invalid rendererId provided");
+        return false;
+    }
+
+    std::ofstream fileStream(outputFile);
+    if (!fileStream) {
+        logError(std::format("Failed to open file: {}", outputFile));
+        return false;
+    }
+    renderer->toSvg(fileStream);
+    return true;
+}
+
 RendererConfig *getConfig(const char *rendererId) {
     const auto renderer = getRenderer(rendererId);
     if (!renderer) {

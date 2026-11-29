@@ -39,6 +39,8 @@ EXPORT void getFrame(
     bool antialias
 );
 
+EXPORT bool toSvgFile(const char *rendererId, const char *outputFile);
+
 EXPORT RendererConfig *getConfig(const char *rendererId);
 
 EXPORT void setTemplate(const char *rendererId, const char *templateName);
