@@ -6,6 +6,7 @@
 #include "renderer/image_renderer.h"
 #include "renderer/rm_lines_stroker/rm_pens/pen_functions.h"
 #include "renderer/rm_lines_stroker/templates/template_functions.h"
+#include "renderer/svg/pens.h"
 #include "writer/tagged_block_writer.h"
 #define HTML_HEADER "<!DOCTYPE html><html><body>"
 #define HTML_FOOTER "</body></html>"
@@ -391,9 +392,61 @@ void Renderer::toSvg(std::ostream &stream) {
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"{} {} {} {}\">\n",
         sizeT.w, sizeT.h, sizeT.x, sizeT.y, sizeT.w, sizeT.h);
 
-    if (config.enableBackdrop && backdrop.data) {
-        if (!config.useBackdropForSamplingOnly) {
-            RendererImage::renderBackdropToSvg(stream, backdrop, getBackdropOffset());
+    // Render the backdrop
+    if (config.enableBackdrop && backdrop.data && !config.useBackdropForSamplingOnly) {
+        RendererImage::renderBackdropToSvg(stream, backdrop, getBackdropOffset());
+    }
+
+    // Render the lines
+    for (const auto &layer: filtered_layers()) {
+        // For each layer, each line, each point
+        for (const auto &line: filtered_lines(layer)) {
+            std::unique_ptr<SvgPen> pen = getSvgPen(&line.line);
+            std::string segmentColor;
+            double lastSegmentWidth = 0.0;
+            double segmentWidth = 0.0;
+            double segmentOpacity;
+            SvgBlendingModes segmentBlendingMode;
+
+            stream << "<polyline"
+                    << std::format(
+                        " style=\"fill:none;stroke:{};stroke-width:{};opacity:{}\" stroke-linecap=\"{}\" stroke-linejoin=\"{}\" points=\"",
+                        COLOR_TO_SVG_STR(pen->color),
+                        pen->strokeWidth, pen->baseOpacity,
+                        pen->getLineCapString(), pen->getLineJoinString());
+
+            Vector lastPos = Vector(-1.0, -1.0);
+            bool lastPosSet = false;
+
+
+            for (int i = 0; i < line.line.points.size(); ++i) {
+                const auto &point = line.line.points[i];
+                const auto x = point.x + line.offsetX + frameSize.halfX();
+                const auto y = point.y + line.offsetY;
+
+                if (i % pen->segmentLength == 0) {
+                    segmentColor = pen->getSegmentColor(point, lastSegmentWidth);
+                    segmentWidth = pen->getSegmentWidth(point, lastSegmentWidth);
+                    segmentOpacity = pen->getSegmentOpacity(point, lastSegmentWidth);
+                    segmentBlendingMode = pen->getSegmentBlendingMode(point, lastSegmentWidth);
+                    stream << "\" />\n";
+
+                    stream << "<polyline"
+                            << std::format(
+                                " style=\"fill:none;stroke:{};stroke-width:{};opacity:{};mix-blend-mode:{}\" stroke-linecap=\"{}\" stroke-linejoin=\"{}\" points=\"",
+                                segmentColor, segmentWidth, segmentOpacity,
+                                svgBlendingModeToString(segmentBlendingMode),
+                                pen->getLineCapString(), pen->getLineJoinString());
+                    if (lastPosSet) {
+                        stream << std::format("{},{} ", lastPos.x, lastPos.y);
+                    }
+                }
+                lastPos = Vector(x, y);
+                lastPosSet = true;
+                lastSegmentWidth = segmentWidth;
+                stream << std::format("{},{} ", x, y);
+            }
+            stream << "\" />\n";
         }
     }
 
@@ -428,7 +481,8 @@ void Renderer::getFrame(uint32_t *data, const size_t dataSize, Vector position, 
                         return this->sampleBackdrop(x, y, position, scale);
                     };
         } else {
-            RendererImage::renderBackdrop(*buf, backdrop, position, getBackdropOffset(), this->frameSize, scale);
+            RendererImage::renderBackdrop(*buf, backdrop, position, getBackdropOffset(), this->frameSize,
+                                          scale);
             // Reset the sample function after rendering the backdrop
         }
     }
