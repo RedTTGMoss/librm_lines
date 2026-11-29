@@ -1,6 +1,7 @@
 #pragma once
 #include "common/scene_items.h"
 #include "renderer/renderer.h"
+#include "renderer/rm_lines_stroker/rm_pens/colors.h"
 
 enum SvgBlendingModes {
     NORMAL,
@@ -102,40 +103,39 @@ class Highlighter : public HighlighterBasePen {
 public:
     Highlighter(const Color color, const SvgBlendingModes baseBlendingMode = MULTIPLY) : HighlighterBasePen(
         color, baseBlendingMode) {
+        strokeWidth = 30.0;
+    }
+
+    double getSegmentWidth(Point point, double lastWidth) override {
+        return 30.0;
     }
 };
 
 class Fineliner : public SvgPen {
 public:
     Fineliner(const double baseWidth, const Color color) : SvgPen(baseWidth, color) {
-        this->baseWidth = baseWidth * MAGIC_PENCIL_SIZE;
     }
 };
 
 class Ballpoint : public SvgPen {
 public:
-    bool alternate = false;
-
     Ballpoint(const double baseWidth, const Color color) : SvgPen(baseWidth, color) {
         segmentLength = 5;
     }
 
     double getSegmentWidth(Point point, double lastWidth) override {
-        double segmentWidth = (0.5 + point.pressure / 100.0) + (1.0 * point.width / 4.0) - 0.5 * (
-                                  (point.speed / 4.0) / 50.0);
-        segmentWidth *= 2.0;
-        double intensity = getIntensity(point.speed, point.pressure);
-        return (segmentWidth * (!alternate ? 1.0 : intensity) * 2.3) / K;
+        const double segmentWidth =
+        (0.5 + point.pressure / 100.0 + point.width / 4.0
+         - 0.5 * ((point.speed / 4.0) / 50.0)) * 2.0 * 2.3;
+        return segmentWidth / K;
     }
 
     double getSegmentOpacity(Point point, double lastWidth) override {
-        double intensity = getIntensity(point.speed, point.pressure);
-        alternate = !alternate;
-        return (!alternate ? 1.0 : intensity) * 0.8;
+        return getIntensity(point.speed, point.pressure);
     }
 
-    double getIntensity(double speed, double pressure) {
-        return std::clamp((0.1 * -((speed / 4) / 35)) + (1.2 * pressure / 255) + 0.5, 0.0, 1.0);
+    static double getIntensity(const double speed, const double pressure) {
+        return std::clamp(0.1 * -((speed / 4.0) / 35.0) + 1.2 * pressure / 255.0 + 0.6, 0.0, 1.0);
     }
 };
 
@@ -146,7 +146,15 @@ public:
     }
 
     double getSegmentWidth(Point point, double lastWidth) override {
-        return (3.36 * ((point.width / 4.0) - 0.4 * directionToTilt(point.direction)) + (0.1 * lastWidth)) / K;
+        const double segmentWidth =
+        (0.5 + point.pressure / 100.0 + point.width / 4.0
+         - 0.5 * ((point.speed / 4.0) / 50.0)) * 2.0 * 2.3;
+        return segmentWidth / K;
+    }
+
+    double getSegmentOpacity(Point point, double lastWidth) override {
+        return std::clamp(0.1 * -((point.speed / 4.0) / 35.0) + 1.1 * point.pressure / 255.0 + 0.6,
+                          0.0, 1.0);
     }
 };
 
@@ -157,19 +165,26 @@ public:
     }
 
     double getSegmentWidth(Point point, double lastWidth) override {
-        double segmentWidth = 10.0 * ((((0.8 * baseWidth) + (0.5 * point.pressure / 255)) * (point.width / 3.0)) - (
-                                          0.25 * std::pow(directionToTilt(point.direction), 2.1)) - (
-                                          0.6 * (point.speed / 4.0) / 10.0));
-        double maxWidth = baseWidth * MAGIC_PENCIL_SIZE;
-        return std::max(3.0, std::min(segmentWidth, maxWidth)) / K;
+        const double segmentWidth = 20.0 * (
+                                        (0.8 * baseWidth + 0.5 * point.pressure / 255.0) * (point.width / 2.6)
+                                        - 0.1 * directionToTilt(point.direction)
+                                        - 0.6 * (point.speed / 4.0) / 10.0);
+        const double maxWidth = baseWidth * MAGIC_PENCIL_SIZE + point.width / 2.6;
+        return std::max(12.0, std::min(segmentWidth, maxWidth)) / K;
     }
 
     double getSegmentOpacity(Point point, double lastWidth) override {
-        const double opacity =
-                (0.1 * -((point.speed / 4.0) / 35.0)) +
-                (static_cast<double>(point.pressure) / 255.0);
+        double intensity = 0.1 * -(point.speed / 4.0 / 35.0)
+                           + point.pressure / 255.0
+                           - 0.1 * directionToTilt(point.direction)
+                           + 0.02 * (point.width / 44.6);
+        intensity = std::clamp(intensity, 0.01, 1.0);
 
-        return std::clamp(opacity, 0.0, 1.0) - 0.1;
+        if (intensity < 0.2) {
+            const double normalized = intensity / 0.2;
+            return 0.4 + 0.6 * std::pow(normalized, 1.5);
+        }
+        return intensity;
     }
 };
 
@@ -181,18 +196,13 @@ public:
     }
 
     double getSegmentWidth(Point point, double lastWidth) override {
-        const double width = SvgPen::getSegmentWidth(point, lastWidth);
-        return std::max(5.0, width) / K;
+        return point.width / K;
     }
 
     double getSegmentOpacity(Point point, double lastWidth) override {
         if (point.direction / 255.0 < 0.5) {
-            return std::max(
-                0.3,
-                std::clamp(point.speed / 50.0 * point.pressure / 255.0, 0.0, 1.0)
-            );
+            return std::max(0.3, std::clamp(point.speed / 50.0 * point.pressure / 255.0, 0.0, 1.0));
         }
-
         return 0.85;
     }
 };
@@ -237,7 +247,11 @@ public:
 class Eraser : public SvgPen {
 public:
     Eraser(const double baseWidth, const Color color)
-        : SvgPen(baseWidth * 2.0, color) {
+        : SvgPen(baseWidth, color) {
+    }
+
+    double getSegmentWidth(Point point, double lastWidth) override {
+        return point.width / K;
     }
 
     CapStyle getStrokeLineCap() const override {
@@ -245,11 +259,14 @@ public:
     }
 };
 
-
 class EraseArea : public SvgPen {
 public:
     EraseArea(const double baseWidth, const Color color)
         : SvgPen(baseWidth, color, 0.0) {
+    }
+
+    double getSegmentWidth(Point point, double lastWidth) override {
+        return point.width / K;
     }
 
     CapStyle getStrokeLineCap() const override {
@@ -266,20 +283,26 @@ public:
     }
 
     double getSegmentWidth(Point point, double lastWidth) override {
-        const double segmentWidth = 2.16 * (
-                                        ((1.0 + point.pressure / 255.0) * (point.width / 4.0))
-                                        - (0.3 * directionToTilt(point.direction))
-                                    ) + (0.1 * lastWidth);
-
-        return segmentWidth / K;
+        return point.width / K * 1.28;
     }
 };
 
 
 class Shader : public HighlighterBasePen {
 public:
-    explicit Shader(const Color color)
+    explicit Shader(const double baseWidth, const Color color)
         : HighlighterBasePen(color, NORMAL) {
+        this->baseWidth = baseWidth;
+        strokeWidth = 30.0;
+    }
+
+    double getSegmentWidth(Point point, double lastWidth) override {
+        const double segmentWidth = 30.0 * (
+                                        (0.8 * baseWidth + 0.5 * point.pressure / 255.0) * (point.width / 2.6)
+                                        - 0.1 * directionToTilt(point.direction)
+                                        - 0.6 * (point.speed / 4.0) / 10.0);
+        const double maxWidth = baseWidth * 64.0 + point.width / 1.2;
+        return std::max(30.0, std::min(segmentWidth, maxWidth)) / K;
     }
 };
 
@@ -294,6 +317,9 @@ std::unique_ptr<SvgPen> getSvgPen(const Line *line) {
     switch (line->tool) {
         case HIGHLIGHTER_1:
         case HIGHLIGHTER_2:
+            if (!line->argbColor.has_value()) {
+                baseColor = getHighlighterColorFromPalette(line->color);
+            }
             return std::make_unique<Highlighter>(baseColor);
         case FINELINER_1:
         case FINELINER_2:
@@ -320,7 +346,7 @@ std::unique_ptr<SvgPen> getSvgPen(const Line *line) {
         case PENCIL_2:
             return std::make_unique<Pencil>(baseWidth, baseColor);
         case SHADER:
-            return std::make_unique<Shader>(baseColor);
+            return std::make_unique<Shader>(baseWidth, baseColor);
         default:
             return std::make_unique<SvgPen>(20 * baseWidth, baseColor);
     }

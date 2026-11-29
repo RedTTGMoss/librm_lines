@@ -402,51 +402,47 @@ void Renderer::toSvg(std::ostream &stream) {
         // For each layer, each line, each point
         for (const auto &line: filtered_lines(layer)) {
             std::unique_ptr<SvgPen> pen = getSvgPen(&line.line);
-            std::string segmentColor;
-            double lastSegmentWidth = 0.0;
-            double segmentWidth = 0.0;
-            double segmentOpacity;
-            SvgBlendingModes segmentBlendingMode;
-
-            stream << "<polyline"
-                    << std::format(
-                        " style=\"fill:none;stroke:{};stroke-width:{};opacity:{}\" stroke-linecap=\"{}\" stroke-linejoin=\"{}\" points=\"",
-                        COLOR_TO_SVG_STR(pen->color),
-                        pen->strokeWidth, pen->baseOpacity,
-                        pen->getLineCapString(), pen->getLineJoinString());
-
-            Vector lastPos = Vector(-1.0, -1.0);
-            bool lastPosSet = false;
-
-
-            for (int i = 0; i < line.line.points.size(); ++i) {
-                const auto &point = line.line.points[i];
-                const auto x = point.x + line.offsetX + frameSize.halfX();
-                const auto y = point.y + line.offsetY;
-
-                if (i % pen->segmentLength == 0) {
-                    segmentColor = pen->getSegmentColor(point, lastSegmentWidth);
-                    segmentWidth = pen->getSegmentWidth(point, lastSegmentWidth);
-                    segmentOpacity = pen->getSegmentOpacity(point, lastSegmentWidth);
-                    segmentBlendingMode = pen->getSegmentBlendingMode(point, lastSegmentWidth);
-                    stream << "\" />\n";
-
-                    stream << "<polyline"
-                            << std::format(
-                                " style=\"fill:none;stroke:{};stroke-width:{};opacity:{};mix-blend-mode:{}\" stroke-linecap=\"{}\" stroke-linejoin=\"{}\" points=\"",
-                                segmentColor, segmentWidth, segmentOpacity,
-                                svgBlendingModeToString(segmentBlendingMode),
-                                pen->getLineCapString(), pen->getLineJoinString());
-                    if (lastPosSet) {
-                        stream << std::format("{},{} ", lastPos.x, lastPos.y);
-                    }
-                }
-                lastPos = Vector(x, y);
-                lastPosSet = true;
-                lastSegmentWidth = segmentWidth;
-                stream << std::format("{},{} ", x, y);
+            if (line.line.points.empty()) {
+                continue;
             }
-            stream << "\" />\n";
+
+            const int segmentLength = std::max(1, pen->segmentLength);
+            double lastSegmentWidth = 0.0;
+
+            for (int start = 0; start < line.line.points.size(); start += segmentLength) {
+                const int end = std::min<int>(start + segmentLength, line.line.points.size());
+                const auto &segmentStart = line.line.points[start];
+
+                const std::string segmentColor = pen->getSegmentColor(segmentStart, lastSegmentWidth);
+                const double segmentWidth = pen->getSegmentWidth(segmentStart, lastSegmentWidth);
+                const double segmentOpacity = pen->getSegmentOpacity(segmentStart, lastSegmentWidth);
+                const SvgBlendingModes segmentBlendingMode =
+                        pen->getSegmentBlendingMode(segmentStart, lastSegmentWidth);
+
+                stream << "<polyline"
+                       << std::format(
+                           " style=\"fill:none;stroke:{};stroke-width:{};opacity:{};mix-blend-mode:{}\" stroke-linecap=\"{}\" stroke-linejoin=\"{}\" points=\"",
+                           segmentColor, segmentWidth, segmentOpacity,
+                           svgBlendingModeToString(segmentBlendingMode),
+                           pen->getLineCapString(), pen->getLineJoinString());
+
+                if (start > 0) {
+                    const auto &previous = line.line.points[start - 1];
+                    stream << std::format("{},{} ",
+                                          previous.x + line.offsetX + frameSize.halfX(),
+                                          previous.y + line.offsetY);
+                }
+
+                for (int i = start; i < end; ++i) {
+                    const auto &point = line.line.points[i];
+                    stream << std::format("{},{} ",
+                                          point.x + line.offsetX + frameSize.halfX(),
+                                          point.y + line.offsetY);
+                }
+
+                stream << "\" />\n";
+                lastSegmentWidth = segmentWidth;
+            }
         }
     }
 
